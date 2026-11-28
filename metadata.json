@@ -1,0 +1,6 @@
+{
+  "name": "Simulasi CAT CPNS",
+  "description": "Aplikasi simulasi CAT CPNS SKD (TWK, TIU, TKP) 100% offline-first dengan desain Soft Neumorphism, mesin pengacak 2 lapis anti-soal berulang, timer 100 menit, dan pembahasan lengkap.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
