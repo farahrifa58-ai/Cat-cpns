@@ -2,12 +2,58 @@ package com.example
 
 import com.example.domain.TrialLockReason
 import com.example.domain.TrialPolicy
+import com.example.viewmodel.AppUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrialPolicyUnitTest {
+
+    @Test
+    fun `full version requires license activation until activated`() {
+        val unactivated = AppUiState(
+            isLoading = false,
+            isTrialVersion = false,
+            isLicenseActivated = false
+        )
+        assertTrue(unactivated.requiresLicenseActivation)
+        assertFalse(unactivated.isTrialHardLocked)
+
+        val activated = unactivated.copy(
+            isLicenseActivated = true,
+            activatedLicenseCode = "CPNS-ABCD-EFGH"
+        )
+        assertFalse(activated.requiresLicenseActivation)
+        assertFalse(activated.isTrialHardLocked)
+    }
+
+    @Test
+    fun `trial version does not require license and hard-locks after 1 completed session or 2 hours`() {
+        val freshTrial = AppUiState(
+            isLoading = false,
+            isTrialVersion = true,
+            trialSessionsUsed = 0,
+            isTrialLocked = false,
+            trialLockReason = TrialLockReason.NONE
+        )
+        assertFalse(freshTrial.requiresLicenseActivation)
+        assertFalse(freshTrial.isTrialHardLocked)
+
+        val completedOneSession = freshTrial.copy(
+            trialSessionsUsed = 1,
+            isTrialLocked = true,
+            trialLockReason = TrialLockReason.SESSION_LIMIT_REACHED,
+            activeExam = null
+        )
+        assertTrue(completedOneSession.isTrialHardLocked)
+
+        val timeExpired = freshTrial.copy(
+            isTrialLocked = true,
+            trialLockReason = TrialLockReason.TIME_EXPIRED
+        )
+        assertTrue(timeExpired.isTrialHardLocked)
+    }
 
     @Test
     fun `full version never locks regardless of elapsed time or sessions`() {
@@ -85,7 +131,7 @@ class TrialPolicyUnitTest {
         val uri = TrialPolicy.buildUpgradeMailtoUri()
         assertTrue(uri.startsWith("mailto:rendykurniawan0311@gmail.com?"))
         assertTrue(
-            uri.contains("subject=Order%20Full%20Version%20Aplikasi%20Simulasi%20CAT%20CPNS")
+            uri.contains("subject=Upgrade%20Full%20Version%20Simulasi%20CAT%20CPNS")
         )
     }
 }

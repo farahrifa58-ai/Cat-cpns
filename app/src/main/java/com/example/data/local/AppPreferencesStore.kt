@@ -34,10 +34,23 @@ class AppPreferencesStore(context: Context) {
         return next
     }
 
+    fun isLicenseActivated(): Boolean = prefs.getBoolean(KEY_LICENSE_ACTIVATED, false)
+
+    fun getActivatedLicenseCode(): String? = prefs.getString(KEY_LICENSE_CODE, null)
+
+    fun saveActivatedLicense(code: String) {
+        prefs.edit()
+            .putBoolean(KEY_LICENSE_ACTIVATED, true)
+            .putString(KEY_LICENSE_CODE, code)
+            .apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "cat_cpns_prefs"
         private const val KEY_DARK_MODE = "pref_dark_mode"
         private const val KEY_TRIAL_FIRST_OPEN_MILLIS = "pref_trial_first_open_millis"
         private const val KEY_TRIAL_SESSIONS_USED = "pref_trial_sessions_used"
+        private const val KEY_LICENSE_ACTIVATED = "pref_license_activated"
+        private const val KEY_LICENSE_CODE = "pref_license_code"
     }
 }

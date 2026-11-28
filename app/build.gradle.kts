@@ -58,6 +58,7 @@ android {
     }
     create("trial") {
       initWith(getByName("debug"))
+      applicationIdSuffix = ".trial"
       signingConfig = signingConfigs.getByName("debugConfig")
       matchingFallbacks += listOf("debug")
       buildConfigField("boolean", "IS_TRIAL_VERSION", "true")

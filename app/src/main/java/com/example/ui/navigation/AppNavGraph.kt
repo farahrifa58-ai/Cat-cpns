@@ -32,14 +32,21 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.domain.TrialLockReason
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ExamScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.LicenseActivationScreen
 import com.example.ui.screens.ResultScreen
 import com.example.ui.screens.ReviewScreen
+import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.TrialExpiredScreen
 import com.example.ui.theme.LocalNeuColors
 import com.example.viewmodel.ExamViewModel
 
+const val ROUTE_SPLASH = "splash"
+const val ROUTE_LICENSE_ACTIVATION = "license_activation"
+const val ROUTE_TRIAL_EXPIRED = "trial_expired"
 const val ROUTE_DASHBOARD = "dashboard"
 const val ROUTE_HISTORY = "history"
 const val ROUTE_EXAM = "exam"
@@ -60,6 +67,36 @@ fun CatCpnsApp(
     val neu = LocalNeuColors.current
 
     val showTopLevelNav = currentRoute == ROUTE_DASHBOARD || currentRoute == ROUTE_HISTORY
+
+    LaunchedEffect(
+        currentRoute,
+        uiState.isLoading,
+        uiState.requiresLicenseActivation,
+        uiState.isTrialVersion,
+        uiState.trialLockReason,
+        uiState.isTrialHardLocked
+    ) {
+        if (uiState.isLoading || currentRoute == null || currentRoute == ROUTE_SPLASH) return@LaunchedEffect
+
+        if (uiState.requiresLicenseActivation && currentRoute != ROUTE_LICENSE_ACTIVATION) {
+            navController.navigate(ROUTE_LICENSE_ACTIVATION) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+            return@LaunchedEffect
+        }
+
+        if (uiState.isTrialVersion && currentRoute != ROUTE_TRIAL_EXPIRED) {
+            val forceLockNow = uiState.trialLockReason == TrialLockReason.TIME_EXPIRED ||
+                (uiState.isTrialHardLocked && (currentRoute == ROUTE_DASHBOARD || currentRoute == ROUTE_HISTORY))
+            if (forceLockNow) {
+                navController.navigate(ROUTE_TRIAL_EXPIRED) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -163,7 +200,7 @@ fun CatCpnsApp(
 
                 NavHost(
                     navController = navController,
-                    startDestination = ROUTE_DASHBOARD,
+                    startDestination = ROUTE_SPLASH,
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
@@ -176,6 +213,41 @@ fun CatCpnsApp(
                             }
                         )
                 ) {
+                    composable(ROUTE_SPLASH) {
+                        SplashScreen(
+                            isAppLoading = uiState.isLoading,
+                            onFinished = {
+                                val nextRoute = when {
+                                    uiState.requiresLicenseActivation -> ROUTE_LICENSE_ACTIVATION
+                                    uiState.isTrialHardLocked -> ROUTE_TRIAL_EXPIRED
+                                    else -> ROUTE_DASHBOARD
+                                }
+                                navController.navigate(nextRoute) {
+                                    popUpTo(ROUTE_SPLASH) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+
+                    composable(ROUTE_LICENSE_ACTIVATION) {
+                        LicenseActivationScreen(
+                            onActivateLicense = { code -> viewModel.activateLicense(code) },
+                            onActivationSuccess = {
+                                navController.navigate(ROUTE_DASHBOARD) {
+                                    popUpTo(ROUTE_LICENSE_ACTIVATION) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+
+                    composable(ROUTE_TRIAL_EXPIRED) {
+                        TrialExpiredScreen(
+                            lockReason = uiState.trialLockReason
+                        )
+                    }
+
                     composable(ROUTE_DASHBOARD) {
                         DashboardScreen(
                             uiState = uiState,
@@ -240,7 +312,13 @@ fun CatCpnsApp(
                                 }
                             },
                             onExitToDashboard = {
-                                navController.popBackStack(ROUTE_DASHBOARD, inclusive = false)
+                                if (uiState.isTrialHardLocked) {
+                                    navController.navigate(ROUTE_TRIAL_EXPIRED) {
+                                        popUpTo(navController.graph.id) { inclusive = true }
+                                    }
+                                } else {
+                                    navController.popBackStack(ROUTE_DASHBOARD, inclusive = false)
+                                }
                             },
                             onNavigateToResult = { resultId ->
                                 navController.navigate(resultRoute(resultId)) {
@@ -266,7 +344,13 @@ fun CatCpnsApp(
                                 navController.navigate(reviewRoute(id))
                             },
                             onBackToDashboard = {
-                                navController.popBackStack(ROUTE_DASHBOARD, inclusive = false)
+                                if (uiState.isTrialHardLocked) {
+                                    navController.navigate(ROUTE_TRIAL_EXPIRED) {
+                                        popUpTo(navController.graph.id) { inclusive = true }
+                                    }
+                                } else {
+                                    navController.popBackStack(ROUTE_DASHBOARD, inclusive = false)
+                                }
                             }
                         )
                     }

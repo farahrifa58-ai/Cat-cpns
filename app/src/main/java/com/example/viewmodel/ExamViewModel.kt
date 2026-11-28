@@ -8,6 +8,7 @@ import com.example.data.bank.QuestionsBank
 import com.example.data.local.AppPreferencesStore
 import com.example.data.local.ExamDatabase
 import com.example.data.local.ExamRepository
+import com.example.domain.LicenseManager
 import com.example.domain.TrialLockReason
 import com.example.domain.TrialPolicy
 import com.example.domain.TrialStatus
@@ -27,6 +28,8 @@ data class AppUiState(
     val isLoading: Boolean = true,
     val isDarkMode: Boolean = false,
     val isTrialVersion: Boolean = BuildConfig.IS_TRIAL_VERSION,
+    val isLicenseActivated: Boolean = false,
+    val activatedLicenseCode: String? = null,
     val trialRemainingSeconds: Int = 0,
     val trialSessionsUsed: Int = 0,
     val trialMaxSessions: Int = TrialPolicy.MAX_TRIAL_SESSIONS,
@@ -46,6 +49,13 @@ data class AppUiState(
     val twkBankCount: Int get() = QuestionsBank.questionsFor(QuestionCategory.TWK).size
     val tiuBankCount: Int get() = QuestionsBank.questionsFor(QuestionCategory.TIU).size
     val tkpBankCount: Int get() = QuestionsBank.questionsFor(QuestionCategory.TKP).size
+    val requiresLicenseActivation: Boolean
+        get() = !isTrialVersion && !isLicenseActivated
+    val isTrialHardLocked: Boolean
+        get() = isTrialVersion && (
+            trialLockReason == TrialLockReason.TIME_EXPIRED ||
+                (trialLockReason == TrialLockReason.SESSION_LIMIT_REACHED && activeExam == null)
+            )
     val canResumeActiveExam: Boolean
         get() = activeExam != null && (!isTrialVersion || trialLockReason != TrialLockReason.TIME_EXPIRED)
 }
@@ -67,7 +77,9 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         AppUiState(
             isDarkMode = preferencesStore.isDarkMode(),
-            isTrialVersion = isTrialBuild
+            isTrialVersion = isTrialBuild,
+            isLicenseActivated = !isTrialBuild && preferencesStore.isLicenseActivated(),
+            activatedLicenseCode = if (!isTrialBuild) preferencesStore.getActivatedLicenseCode() else null
         ).withTrialStatus(evaluateCurrentTrialStatus())
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -118,6 +130,21 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_uiState.value.isDarkMode
         preferencesStore.setDarkMode(next)
         _uiState.update { it.copy(isDarkMode = next) }
+    }
+
+    fun activateLicense(rawCode: String): Boolean {
+        val normalized = LicenseManager.normalize(rawCode)
+        if (!LicenseManager.validate(normalized)) {
+            return false
+        }
+        preferencesStore.saveActivatedLicense(normalized)
+        _uiState.update {
+            it.copy(
+                isLicenseActivated = true,
+                activatedLicenseCode = normalized
+            )
+        }
+        return true
     }
 
     private fun observeOfflineDatabase() {

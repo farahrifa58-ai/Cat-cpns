@@ -26,7 +26,7 @@ object TrialPolicy {
     const val TRIAL_DURATION_MILLIS: Long = 7_200_000L // 2 jam (2 * 60 * 60 * 1000 ms)
     const val MAX_TRIAL_SESSIONS: Int = 1
     const val UPGRADE_EMAIL: String = "rendykurniawan0311@gmail.com"
-    const val UPGRADE_SUBJECT: String = "Order Full Version Aplikasi Simulasi CAT CPNS"
+    const val UPGRADE_SUBJECT: String = "Upgrade Full Version Simulasi CAT CPNS"
 
     fun evaluate(
         isTrialVersion: Boolean,

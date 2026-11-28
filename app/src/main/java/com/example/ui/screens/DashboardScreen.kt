@@ -7,6 +7,8 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +69,8 @@ import com.example.R
 import com.example.domain.TrialLockReason
 import com.example.domain.TrialPolicy
 import com.example.model.QuestionCategory
+import com.example.ui.components.AdminLicenseGeneratorDialog
+import com.example.ui.components.AdminPinDialog
 import com.example.ui.components.NeumorphicCard
 import com.example.ui.components.NeumorphicInsetBox
 import com.example.ui.components.NeumorphicSurfaceButton
@@ -93,6 +97,10 @@ fun DashboardScreen(
     var pendingCategoryPractice by remember { mutableStateOf<QuestionCategory?>(null) }
     var showResetCycleDialog by remember { mutableStateOf(false) }
     var showTrialUpgradeDialog by remember { mutableStateOf(false) }
+    var showAdminPinDialog by remember { mutableStateOf(false) }
+    var showAdminGeneratorDialog by remember { mutableStateOf(false) }
+    var titleTapCount by remember { mutableStateOf(0) }
+    var lastTitleTapMillis by remember { mutableStateOf(0L) }
 
     Box(
         modifier = modifier
@@ -119,7 +127,27 @@ fun DashboardScreen(
                         text = "Simulasi CAT CPNS",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                val now = System.currentTimeMillis()
+                                val nextCount = if (now - lastTitleTapMillis <= 2000L) {
+                                    titleTapCount + 1
+                                } else {
+                                    1
+                                }
+                                lastTitleTapMillis = now
+                                if (nextCount >= 7) {
+                                    titleTapCount = 0
+                                    showAdminPinDialog = true
+                                } else {
+                                    titleTapCount = nextCount
+                                }
+                            }
+                            .testTag("dashboard_title_secret_trigger")
                     )
                     Text(
                         text = "Seleksi Kompetensi Dasar (SKD)",
@@ -405,7 +433,7 @@ fun DashboardScreen(
                             )
                             Text(
                                 text = if (isLockedNewSession) {
-                                    "Upgrade ke Full Version untuk membuka akses penuh 500 soal"
+                                    "Upgrade ke Full Version untuk membuka akses penuh tanpa batas"
                                 } else {
                                     "100 Soal • Durasi 100:00 Menit"
                                 },
@@ -486,17 +514,12 @@ fun DashboardScreen(
 
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "${uiState.seenCount} / ${uiState.loadedBankCount} Soal Terpakai",
+                            text = "${uiState.seenCount} Soal Terpakai",
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Bank aktif: ${uiState.loadedBankCount} soal (Rotasi 5× tanpa soal berulang)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -523,19 +546,16 @@ fun DashboardScreen(
                     ) {
                         BankMiniPill(
                             label = "TWK",
-                            count = "${uiState.twkBankCount} soal",
                             accent = neu.twkAccent,
                             modifier = Modifier.weight(1f)
                         )
                         BankMiniPill(
                             label = "TIU",
-                            count = "${uiState.tiuBankCount} soal",
                             accent = neu.tiuAccent,
                             modifier = Modifier.weight(1f)
                         )
                         BankMiniPill(
                             label = "TKP",
-                            count = "${uiState.tkpBankCount} soal",
                             accent = neu.tkpAccent,
                             modifier = Modifier.weight(1f)
                         )
@@ -767,7 +787,7 @@ fun DashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(reasonMessage)
                     Text(
-                        text = "Upgrade ke Full Version untuk membuka akses tak terbatas seluruh 500 soal SKD, rotasi 5× tanpa pengulangan, dan seluruh mode Latihan Cepat.",
+                        text = "Upgrade ke Full Version untuk membuka akses tak terbatas seluruh soal SKD dan seluruh mode Latihan Cepat.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -803,6 +823,22 @@ fun DashboardScreen(
                     Text("Tutup")
                 }
             }
+        )
+    }
+
+    if (showAdminPinDialog) {
+        AdminPinDialog(
+            onDismiss = { showAdminPinDialog = false },
+            onPinVerified = {
+                showAdminPinDialog = false
+                showAdminGeneratorDialog = true
+            }
+        )
+    }
+
+    if (showAdminGeneratorDialog) {
+        AdminLicenseGeneratorDialog(
+            onDismiss = { showAdminGeneratorDialog = false }
         )
     }
 }
@@ -942,26 +978,23 @@ private fun openUpgradeEmail(context: Context) {
 @Composable
 private fun BankMiniPill(
     label: String,
-    count: String,
     accent: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier
 ) {
     NeumorphicInsetBox(
         modifier = modifier,
         cornerRadius = 12.dp,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
     ) {
-        Column(horizontalAlignment = Alignment.Start) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = accent
-            )
-            Text(
-                text = count,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
